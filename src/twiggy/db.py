@@ -17,7 +17,9 @@ def get_engine() -> Engine:
     if _engine is None:
         url = normalize_db_url(get_settings().database_url)
         # Serverless friendly: let the provider's pooler (Neon) do the pooling.
-        _engine = create_engine(url, poolclass=NullPool, connect_args={"prepare_threshold": None})
+        _engine = create_engine(
+            url, poolclass=NullPool, connect_args={"prepare_threshold": None, "options": "-c timezone=UTC"}
+        )
         _SessionLocal = sessionmaker(bind=_engine, expire_on_commit=False)
     return _engine
 
