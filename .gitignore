@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# env / secrets
+.env
+.env.*
+!.env.example
+
+# editors / OS
+.DS_Store
+.vscode/
+.idea/
+
+# vercel
+.vercel
+
+# local-only: personal notes, agent context, checkpoints, session logs
+CLAUDE.md
+AGENTS.md
+.claude/
+agent-sessions/
+checkpoints/
+notes/
+.local/
+*.local.md
+evals/runs/
