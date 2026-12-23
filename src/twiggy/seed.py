@@ -1,6 +1,6 @@
 """Load the Twiggy dataset into Postgres. Idempotent: upserts by dataset id.
 
-    uv run python -m twiggy.seed
+uv run python -m twiggy.seed
 """
 
 import json
@@ -15,10 +15,31 @@ from twiggy.models import Dish, Restaurant
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 
-RESTAURANT_FIELDS = ("id", "name", "city", "cuisine", "description", "lat", "lng", "rating",
-                     "open_hours", "is_open", "price_band")
-DISH_FIELDS = ("id", "restaurant_id", "name", "veg_type", "jain_friendly", "spice_level", "allergens",
-               "price", "prep_minutes", "rating")
+RESTAURANT_FIELDS = (
+    "id",
+    "name",
+    "city",
+    "cuisine",
+    "description",
+    "lat",
+    "lng",
+    "rating",
+    "open_hours",
+    "is_open",
+    "price_band",
+)
+DISH_FIELDS = (
+    "id",
+    "restaurant_id",
+    "name",
+    "veg_type",
+    "jain_friendly",
+    "spice_level",
+    "allergens",
+    "price",
+    "prep_minutes",
+    "rating",
+)
 
 
 def _upsert(session: Session, model, rows: list[dict], fields: tuple[str, ...]) -> None:

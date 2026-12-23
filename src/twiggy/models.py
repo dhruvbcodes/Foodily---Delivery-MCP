@@ -142,7 +142,9 @@ class CartItem(Base):
     __tablename__ = "cart_items"
     __table_args__ = (CheckConstraint("quantity BETWEEN 1 AND 50", name="cart_items_qty_check"),)
 
-    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("carts.user_id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("carts.user_id", ondelete="CASCADE"), primary_key=True
+    )
     dish_id: Mapped[str] = mapped_column(ForeignKey("dishes.id"), primary_key=True)
     quantity: Mapped[int] = mapped_column(Integer)
     added_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
