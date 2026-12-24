@@ -102,9 +102,7 @@ def _text_match(needle: str, *hay: str) -> bool:
     return n in blob or (bool(words) and all(w in blob for w in words))
 
 
-def search_restaurants(
-    session: Session, user: User, f: SearchFilters
-) -> tuple[SearchOut, dict[str, list[DishOut]]]:
+def search_restaurants(session: Session, user: User, f: SearchFilters) -> SearchOut:
     city = normalize_city(f.city) if f.city else user.city
     if city is None:
         raise TwiggyError("UNKNOWN_CITY", f"Twiggy does not deliver in {f.city}.")
@@ -113,7 +111,7 @@ def search_restaurants(
         select(Restaurant).where(Restaurant.city == city).options(selectinload(Restaurant.dishes))
     ).all()
 
-    results: list[tuple[RestaurantSummary, list[DishOut]]] = []
+    results: list[RestaurantSummary] = []
     for r in rows:
         if f.cuisine and f.cuisine.lower() not in r.cuisine.lower():
             continue
@@ -147,29 +145,28 @@ def search_restaurants(
         summary.top_matches = [
             DishBrief(**d.model_dump(include=set(DishBrief.model_fields))) for d in matching[:3]
         ]
-        results.append((summary, matching))
+        results.append(summary)
 
     key = {
-        "rating": lambda x: (-x[0].rating, x[0].fastest_eta_minutes),
-        "eta": lambda x: (x[0].fastest_eta_minutes, -x[0].rating),
-        "price": lambda x: (x[0].cheapest_matching_price or 0, -x[0].rating),
+        "rating": lambda x: (-x.rating, x.fastest_eta_minutes),
+        "eta": lambda x: (x.fastest_eta_minutes, -x.rating),
+        "price": lambda x: (x.cheapest_matching_price or 0, -x.rating),
     }.get(
         f.sort,
         lambda x: (
-            not x[0].is_open_now,
-            -(x[0].rating * 2 + min(x[0].matching_dishes, 10) / 5),
-            x[0].fastest_eta_minutes,
+            not x.is_open_now,
+            -(x.rating * 2 + min(x.matching_dishes, 10) / 5),
+            x.fastest_eta_minutes,
         ),
     )
     results.sort(key=key)
     results = results[: max(1, min(f.limit, 25))]
-    out = SearchOut(
+    return SearchOut(
         city=city,
         count=len(results),
-        restaurants=[s for s, _ in results],
+        restaurants=results,
         applied_filters={**f.applied(), "diet": c.diet, "avoid_allergens": c.allergens},
     )
-    return out, {s.id: dishes for s, dishes in results}
 
 
 def get_restaurant(session: Session, restaurant_id: str) -> Restaurant:

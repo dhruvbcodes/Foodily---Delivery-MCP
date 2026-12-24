@@ -120,7 +120,7 @@ def search(
     sort: str = "relevance",
     limit: int = Query(default=10, ge=1, le=25),
 ):
-    out, _ = catalog.search_restaurants(
+    return catalog.search_restaurants(
         session,
         user,
         catalog.SearchFilters(
@@ -140,7 +140,6 @@ def search(
             limit=limit,
         ),
     )
-    return out
 
 
 @router.get("/restaurants/{restaurant_id}/menu", response_model=MenuOut, tags=["catalogue"])

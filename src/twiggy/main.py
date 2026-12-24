@@ -1,11 +1,26 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from twiggy.api.routes import router
 from twiggy.errors import TwiggyError
+from twiggy.mcp_server import mcp, mcp_app
 
-app = FastAPI(title="Twiggy", version="0.1.0", description="Twiggy commerce API, MCP server and Genie agent")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    async with mcp.session_manager.run():
+        yield
+
+
+app = FastAPI(
+    title="Twiggy",
+    version="0.1.0",
+    description="Twiggy commerce API, MCP server and Genie agent",
+    lifespan=lifespan,
+)
 
 
 @app.exception_handler(TwiggyError)
@@ -28,3 +43,4 @@ def health():
 
 
 app.include_router(router)
+app.mount("/", mcp_app)  # serves /mcp; must stay last
