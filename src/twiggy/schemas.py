@@ -201,7 +201,6 @@ class PreviewOut(BaseModel):
     delivery_address: str
     over_budget: bool
     budget: int
-    high_value: bool
     requires_high_value_ack: bool = Field(
         description="Total is above ₹2,000: place_order must also pass high_value_ack=true after asking the user again"
     )

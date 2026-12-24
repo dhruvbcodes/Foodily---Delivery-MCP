@@ -92,7 +92,6 @@ def preview_order(session: Session, user: User) -> PreviewOut:
         delivery_address=user.address_line,
         over_budget=co.over_budget,
         budget=user.default_budget,
-        high_value=high_value,
         requires_high_value_ack=high_value,
         instructions=instructions,
     )

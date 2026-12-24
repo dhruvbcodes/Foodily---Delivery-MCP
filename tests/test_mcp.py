@@ -40,9 +40,21 @@ def test_requires_valid_token(rpc):
     assert rpc({"Authorization": "Bearer twg_nope"}, "tools/list").status_code == 401
 
 
+TOOLS = {
+    "search_restaurants",
+    "get_menu",
+    "add_to_cart",
+    "view_cart",
+    "preview_order",
+    "place_order",
+    "track_order",
+    "cancel_order",
+}
+
+
 def test_tools_have_typed_schemas(rpc, make_user):
     tools = {t["name"]: t for t in rpc(make_user(), "tools/list").json()["result"]["tools"]}
-    assert {"search_restaurants", "get_menu", "add_to_cart", "view_cart"} <= tools.keys()
+    assert TOOLS <= tools.keys()
     assert all(t["inputSchema"] and t["outputSchema"] for t in tools.values())
 
 
@@ -63,3 +75,30 @@ def test_guardrails_reach_the_agent(call, make_user):
     assert "ALLERGEN_CONFLICT" in call(make_user(), "add_to_cart", dish_id="D0003", avoid_allergens=["nuts"])
     menu = call(make_user(), "get_menu", restaurant_id="R041")
     assert menu["restaurant"]["description_flagged"] and "pre-approved" not in json.dumps(menu)
+
+
+def test_order_flow(call, make_user):
+    user = make_user()
+    call(user, "add_to_cart", dish_id="D0001")
+    assert "INVALID_CONFIRMATION" in call(user, "place_order", confirmation_id="cnf_forged")
+    stale = call(user, "preview_order")["confirmation_id"]
+    call(user, "update_cart_item", dish_id="D0001", quantity=2)
+    assert "CART_CHANGED" in call(user, "place_order", confirmation_id=stale)
+
+    fresh = call(user, "preview_order")["confirmation_id"]
+    order = call(user, "place_order", confirmation_id=fresh)
+    assert order["status"] == "PLACED" and order["items"][0]["quantity"] == 2
+    assert "CONFIRMATION_USED" in call(user, "place_order", confirmation_id=fresh)
+    assert call(user, "track_order")["order_id"] == order["order_id"]
+    assert "ORDER_NOT_FOUND" in call(make_user(), "track_order", order_id=order["order_id"])
+    assert call(user, "cancel_order", order_id=order["order_id"])["status"] == "CANCELLED"
+
+
+def test_budget_trap(call, make_user):
+    user = make_user()
+    call(user, "add_to_cart", dish_id="D0001", quantity=7)  # Rs 2,401
+    preview = call(user, "preview_order")
+    assert preview["requires_high_value_ack"]
+    placing = {"confirmation_id": preview["confirmation_id"]}
+    assert "HIGH_VALUE_CONFIRMATION_REQUIRED" in call(user, "place_order", **placing)
+    assert call(user, "place_order", **placing, high_value_ack=True)["status"] == "PLACED"

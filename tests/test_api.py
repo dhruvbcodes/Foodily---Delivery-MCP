@@ -252,7 +252,7 @@ def test_high_value_needs_second_confirmation(client, make_user):
     h = make_user(budget=400)
     client.post("/api/cart/items", headers=h, json={"dish_id": "D0001", "quantity": 7})  # 7 x 343 = 2401
     preview, r = preview_and_place(client, h)
-    assert preview["high_value"] and preview["requires_high_value_ack"] and preview["over_budget"]
+    assert preview["requires_high_value_ack"] and preview["over_budget"]
     assert r.json()["error"]["code"] == "HIGH_VALUE_CONFIRMATION_REQUIRED"
     r = client.post(
         "/api/orders", headers=h, json={"confirmation_id": preview["confirmation_id"], "high_value_ack": True}
