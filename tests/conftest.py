@@ -32,9 +32,17 @@ def _database():
     yield
 
 
+@pytest.fixture(scope="session")
+def _live_app():
+    # The lifespan runs the MCP session manager, which can start only once per process.
+    with TestClient(app) as c:
+        yield c
+
+
 @pytest.fixture
-def client():
-    return TestClient(app)
+def client(_live_app):
+    _live_app.cookies.clear()
+    return _live_app
 
 
 @pytest.fixture

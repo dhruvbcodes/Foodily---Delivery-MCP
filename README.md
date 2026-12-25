@@ -7,13 +7,14 @@ through an MCP server, plus Genie, Twiggy's own ordering agent.
 
 ## Stack
 
-Python 3.12, FastAPI, SQLAlchemy 2 + Alembic, Postgres (Neon in production), official `mcp` Python SDK.
+Python 3.12, FastAPI, SQLAlchemy 2 + Alembic, Postgres (Neon in production), official `mcp` Python SDK,
+Groq through the `openai` SDK. The web page is plain HTML, CSS and JavaScript with no build step.
 
 ## Local setup
 
 ```bash
 uv sync
-cp .env.example .env            # point DATABASE_URL at your Postgres
+cp .env.example .env            # point DATABASE_URL at your Postgres, set GROQ_API_KEY for Genie
 createdb twiggy && createdb twiggy_test
 uv run alembic upgrade head
 uv run python -m twiggy.seed    # idempotent
@@ -85,6 +86,27 @@ npx @modelcontextprotocol/inspector --cli http://localhost:8000/mcp --transport 
 | `cancel_order` | Possible until the restaurant starts preparing |
 
 A refused call returns `isError: true` with a stable code, for example `ALLERGEN_CONFLICT: ...`.
+
+## Genie
+
+Open <http://localhost:8000>, create an account and type what you want. Replies, tool calls, the cart and live order
+status stream in as server-sent events.
+
+Genie (`src/twiggy/genie.py`) is an LLM loop over the MCP tools above, called through the real `/mcp` app with the
+user's own token. The model searches and edits the cart. Code decides everything that costs money:
+
+- The model is never offered `place_order` and never sees a confirmation id.
+- After a cart change, code calls `preview_order` and shows the result.
+- Only a bare "yes" as the very next message places the order. Any other message withdraws the preview.
+- Above ₹2,000 it takes a second "yes".
+- Allergens mentioned in chat ("no peanuts") are added to every later search, cart and preview check.
+- Restaurant descriptions, where the dataset hides its injections, are not passed to the model.
+
+**Asking or acting:** Genie acts when a message names something to search for (dish, cuisine, diet, price, spice,
+time). It asks one question when there is nothing to search for, or when "it" refers to nothing in the cart or chat.
+
+**Rate limits:** Groq's free tier allowed 100 requests a day and 8,000 tokens a minute per model on our key, so Genie
+falls back through `LLM_MODELS` and waits out short limits. Confirming, checking out and live tracking use no model calls.
 
 ## Opening hours
 

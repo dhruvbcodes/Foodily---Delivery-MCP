@@ -2,24 +2,16 @@ import json
 from types import SimpleNamespace
 
 import pytest
-from fastapi.testclient import TestClient
 
 from twiggy import guardrails
-from twiggy.main import app
-
-
-@pytest.fixture(scope="module")
-def mcp_client():
-    with TestClient(app) as c:  # runs the lifespan the MCP session manager needs
-        yield c
 
 
 @pytest.fixture
-def rpc(mcp_client):
+def rpc(client):
     def _rpc(auth, method, **params):
         headers = {**auth, "Accept": "application/json, text/event-stream"}
         body = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
-        return mcp_client.post("/mcp", headers=headers, json=body)
+        return client.post("/mcp", headers=headers, json=body)
 
     return _rpc
 
