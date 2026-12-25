@@ -68,6 +68,17 @@ def _caller() -> Iterator[tuple[Session, User]]:
             raise ToolError(f"{e.code}: {e.message}") from e
 
 
+CUISINES = [
+    "South Indian",
+    "North Indian",
+    "Chinese",
+    "Street Food",
+    "Healthy",
+    "Seafood",
+    "Biryani",
+    "Desserts",
+]
+
 READ_ONLY = ToolAnnotations(read_only_hint=True)
 
 DishId = Annotated[str, Field(description="Dish id, e.g. D0001")]
@@ -85,9 +96,8 @@ def search_restaurants(
     query: Annotated[str | None, Field(description="Restaurant, cuisine or dish name")] = None,
     cuisine: Annotated[
         str | None,
-        Field(
-            description="South Indian, North Indian, Chinese, Street Food, Healthy, Seafood, Biryani or Desserts"
-        ),
+        # Listed for the model, but not enforced: "chinese" or "Indian" still match.
+        Field(json_schema_extra={"enum": CUISINES}),
     ] = None,
     diet: StricterDiet = None,
     avoid_allergens: AvoidAllergens = None,

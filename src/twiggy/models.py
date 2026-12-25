@@ -153,6 +153,19 @@ class CartItem(Base):
     dish: Mapped[Dish] = relationship(lazy="joined")
 
 
+class Conversation(Base):
+    """Genie's state for one user. It lives on the server so the "yes" gate can't be forged."""
+
+    __tablename__ = "conversations"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    messages: Mapped[list[dict]] = mapped_column(JSONB, default=list)
+    # The preview waiting for the user's yes, if any.
+    pending: Mapped[dict | None] = mapped_column(JSONB)
+    # Allergens the user mentioned in chat, on top of the profile's.
+    avoid: Mapped[list[str]] = mapped_column(ARRAY(String(32)), default=list)
+
+
 class OrderConfirmation(Base):
     """Issued by preview_order; place_order consumes it exactly once before it expires."""
 

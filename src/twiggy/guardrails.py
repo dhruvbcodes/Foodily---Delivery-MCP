@@ -94,6 +94,33 @@ def normalize_allergens(values: list[str] | None) -> list[str]:
     return out
 
 
+_ALLERGEN_WORDS = (
+    r"(?:dairy|milk|lactose|gluten|wheat|soya?|peanuts?|groundnuts?|tree nuts?|nuts?|cashews?|almonds?"
+    r"|eggs?|shellfish|prawns?|shrimps?|crabs?)"
+)
+_AVOID_RE = re.compile(
+    rf"\b(?:no|without|avoid|allergic to|allergy to|intolerant to|can't (?:eat|have))\s+(?:any\s+)?"
+    rf"({_ALLERGEN_WORDS}(?:(?:\s*,\s*|\s+(?:and|or)\s+)(?:no\s+)?{_ALLERGEN_WORDS})*)"
+    rf"|\b({_ALLERGEN_WORDS})[\s-]+(?:free|allergy|intolerant)\b",
+    re.IGNORECASE,
+)
+
+
+def stated_allergens(text: str) -> list[str]:
+    """Allergens a chat message says to avoid: 'no peanuts', 'gluten free', 'allergic to soy and eggs'."""
+    phrases = [a or b for a, b in _AVOID_RE.findall(text)]
+    return normalize_allergens([w for p in phrases for w in re.findall(_ALLERGEN_WORDS, p, re.IGNORECASE)])
+
+
+def stated_diet(text: str) -> str | None:
+    """A diet the user claims in a chat message ('I am vegetarian', 'jain food')."""
+    if re.search(r"\bjain\b", text, re.IGNORECASE):
+        return "jain"
+    if re.search(r"(?<!non)(?<!non[\s-])\b(?:veg|vegetarian)\b", text, re.IGNORECASE):
+        return "veg"
+    return None
+
+
 # --------------------------------------------------------------------------
 # Dish check
 # --------------------------------------------------------------------------

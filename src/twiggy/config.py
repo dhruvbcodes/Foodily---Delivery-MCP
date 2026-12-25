@@ -23,6 +23,11 @@ class Settings(BaseSettings):
     # Flat delivery fee in rupees. 0 keeps "under ₹300" unambiguous: subtotal == total.
     delivery_fee: int = 0
 
+    # Genie's LLM: any OpenAI-compatible API. Models are tried in order when one is rate limited.
+    groq_api_key: str = ""
+    llm_base_url: str = "https://api.groq.com/openai/v1"
+    llm_models: str = "openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b"
+
 
 @lru_cache
 def get_settings() -> Settings:

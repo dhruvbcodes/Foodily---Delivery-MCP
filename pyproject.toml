@@ -17,7 +17,6 @@ dependencies = [
     "pydantic[email]>=2.14.4",
     "python-dotenv>=1.2.4",
     "sqlalchemy>=2",
-    "sse-starlette>=4.0.1",
     "uvicorn[standard]>=0.58.0",
 ]
 

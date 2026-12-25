@@ -7,6 +7,7 @@ and unexpired. Whatever the model believes, the order cannot happen without that
 """
 
 import secrets
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, select
@@ -263,6 +264,18 @@ def cancel_order(session: Session, user: User, order_id: str, reason: str | None
     session.add(OrderEvent(order_id=order.id, status="CANCELLED", at=now))
     session.flush()
     return order_out(session, order)
+
+
+def usual_order(session: Session, user: User) -> Order | None:
+    """Latest order from the restaurant this user orders from most."""
+    rows = session.scalars(
+        select(Order)
+        .where(Order.user_id == user.id, Order.status != "CANCELLED")
+        .order_by(Order.placed_at.desc())
+        .limit(20)
+    ).all()
+    counts = Counter(o.restaurant_id for o in rows)
+    return max(rows, key=lambda o: counts[o.restaurant_id], default=None)
 
 
 def list_orders(session: Session, user: User, limit: int = 10) -> list[OrderOut]:
