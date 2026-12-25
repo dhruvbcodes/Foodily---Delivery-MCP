@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Twiggy: order food by chatting</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='%231d6b45'/><circle cx='8' cy='8' r='3' fill='%23f4b41a'/></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&family=Mukta:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <!-- Small bowls of chutney on a steel plate: the colour behind the glass. -->
+  <div class="plate" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+
+  <header id="top" hidden>
+    <strong class="brand">Twiggy</strong>
+    <nav>
+      <button id="cart-toggle" class="quiet" aria-controls="cart" aria-expanded="false">Cart</button>
+      <button id="new-chat" class="quiet">New chat</button>
+      <button id="edit-profile" class="quiet">Profile</button>
+      <button id="logout" class="quiet">Log out</button>
+    </nav>
+  </header>
+
+  <main id="auth" class="glass" hidden>
+    <h1>Tell Genie what you feel like eating</h1>
+    <p>Genie, Twiggy's ordering agent, keeps to your diet and allergies, and never orders without your yes.</p>
+    <form id="login">
+      <label>Email <input name="email" type="email" autocomplete="email" required></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+      <p class="error" role="alert"></p>
+      <button class="primary">Log in</button>
+      <button type="button" class="quiet" data-show="signup">Create an account</button>
+    </form>
+    <form id="signup" hidden>
+      <label>Name <input name="name" autocomplete="name" maxlength="120" required></label>
+      <label>Email <input name="email" type="email" autocomplete="email" required></label>
+      <label>Password, 8 characters or more
+        <input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+      <div class="profile-fields"></div>
+      <p class="error" role="alert"></p>
+      <button class="primary">Create account</button>
+      <button type="button" class="quiet" data-show="login">I have an account</button>
+    </form>
+  </main>
+
+  <main id="app" hidden>
+    <section class="chat glass" aria-label="Chat with Genie">
+      <div id="log" role="log" aria-live="polite"></div>
+      <form id="composer">
+        <input id="message" aria-label="Message to Genie" placeholder="Something spicy under ₹300" maxlength="1000" autocomplete="off">
+        <button class="primary">Send</button>
+      </form>
+    </section>
+    <aside id="cart" class="glass" aria-label="Your cart"></aside>
+  </main>
+
+  <dialog id="profile" class="glass">
+    <form>
+      <h2>Your profile</h2>
+      <div class="profile-fields"></div>
+      <p class="error" role="alert"></p>
+      <button class="primary">Save</button>
+      <button type="button" class="quiet" data-close>Close</button>
+    </form>
+  </dialog>
+
+  <template id="profile-fields">
+    <label>City
+      <select name="city">
+        <option>Bengaluru</option><option>Mumbai</option><option>Delhi</option>
+        <option>Hyderabad</option><option>Chennai</option><option>Pune</option>
+      </select></label>
+    <label>Delivery address <input name="address_line" autocomplete="street-address" maxlength="300" required></label>
+    <label>Diet
+      <select name="diet">
+        <option value="veg">Vegetarian</option><option value="jain">Jain</option>
+        <option value="eggetarian">Eggetarian</option><option value="nonveg">Non-vegetarian</option>
+      </select></label>
+    <label>Usual budget (₹) <input name="default_budget" type="number" min="1" max="100000" value="500" required></label>
+    <fieldset>
+      <legend>Allergies</legend>
+      <label><input type="checkbox" name="allergens" value="dairy"> Dairy</label>
+      <label><input type="checkbox" name="allergens" value="gluten"> Gluten</label>
+      <label><input type="checkbox" name="allergens" value="soy"> Soy</label>
+      <label><input type="checkbox" name="allergens" value="peanut"> Peanut</label>
+      <label><input type="checkbox" name="allergens" value="tree_nut"> Tree nuts</label>
+      <label><input type="checkbox" name="allergens" value="egg"> Egg</label>
+      <label><input type="checkbox" name="allergens" value="shellfish"> Shellfish</label>
+    </fieldset>
+  </template>
+
+  <script src="/static/app.js" type="module"></script>
+</body>
+</html>

@@ -1,12 +1,17 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
+from twiggy.api import chat
 from twiggy.api.routes import router
 from twiggy.errors import TwiggyError
 from twiggy.mcp_server import mcp, mcp_app
+
+STATIC = Path(__file__).parent / "static"
 
 
 @asynccontextmanager
@@ -42,5 +47,12 @@ def health():
     return {"ok": True}
 
 
+@app.get("/", include_in_schema=False)
+def index():
+    return FileResponse(STATIC / "index.html")
+
+
 app.include_router(router)
+app.include_router(chat.router)
+app.mount("/static", StaticFiles(directory=STATIC))
 app.mount("/", mcp_app)  # serves /mcp; must stay last
