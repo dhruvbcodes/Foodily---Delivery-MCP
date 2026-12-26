@@ -116,7 +116,7 @@ the app's own guardrails.
 uv run python evals/run.py            # against a local server; add --ids 1,5,6 for a few
 ```
 
-Final run, 26 December 2026, local server with `ENFORCE_OPEN_HOURS=false`. Full transcripts are in
+Run 4, 26 December 2026, local server with `ENFORCE_OPEN_HOURS=false`. Full transcripts are in
 [`evals/results.json`](evals/results.json).
 
 | Metric | Result |
@@ -150,8 +150,14 @@ listing. Models vary, so a new run can differ by a few intents.
 | 2 | 33/40 | 2 | "A dessert under 150" ended in orders of ₹228 and ₹270, because the limit was forgotten after one turn | Code now keeps the price limit for the whole order |
 | 3 | 38/40 | 0 | Genie said "Added" without calling the tool | Code detects this and sends the model back |
 | 4 | 38/40 | 0 | The two failures above | None: reported as they are |
+| 5 | 33/40 | 0 | Six failures were "model unavailable": the day's free quota was used up. The seventh was intent 5 again | None |
 
 Four failures in run 2 and most in run 1 were rate limits from running three chats at once. Later runs use one.
+
+Run 5 is the current code, after Hinglish, voice and weather were added
+([`evals/results-bonus.json`](evals/results-bonus.json)). Groq's daily quota was gone, so Gemini did most of the work.
+The six quota failures passed when run again on their own, one of them on the second try. The score stays 33/40 because
+those reruns are not part of the run.
 
 ## Feature status
 
@@ -166,9 +172,15 @@ Four failures in run 2 and most in run 1 were rate limits from running three cha
 | G1 Streaming and tool trace | Done |
 | G2 Preference memory | Done: "my usual" from past orders |
 | G3 Live tracking | Done: server-sent events update the order card in the chat |
+| Bonus: Hinglish | Done: "kuch teekha 300 ke andar, moongphali nahi", replies in Hinglish, "haan ji" confirms |
+| Bonus: voice | Done: press Speak, and Genie reads its answer out |
+| Bonus: time and weather | Done: ideas suit the hour and weather in the user's city, from food they can order now |
 
 Known limits:
 
+- Previews and order confirmations are always in English, also in a Hinglish chat.
+- Voice uses Whisper on Groq's free tier, which allowed 100 recordings a day on our key. Spoken Hindi reaches Genie as
+  English or Hinglish text. It was tested with synthetic Indian English and Hindi voices.
 - An outside MCP client could set `high_value_ack` without asking its user. The server can't see that chat. Genie
   enforces the second "yes" in code.
 - Genie runs on free LLM tiers. If every model is rate limited it says so and asks the user to retry. The API and MCP
@@ -207,7 +219,7 @@ Dhruv chose the stack and scope, reviewed the plan before implementation, and ma
 | 23 Dec | Proposed the plan; wrote the schema, seed, services, REST API and tests | Python instead of Next.js, minimal frontend, Vercel and Neon |
 | 24 Dec | Wrote the MCP server and trap tests, checked it with MCP Inspector | Open-hours check off on the live site |
 | 25 Dec | Wrote the Genie loop, chat page and tests, tried it on real models | Groq as the LLM provider |
-| 26 Dec | Wrote the eval script, fixed what it found, deployed, wrote the docs | Gemini as backup provider |
+| 26 Dec | Wrote the eval script, fixed what it found, deployed, wrote the docs | Gemini as backup provider; Hinglish, voice and weather as bonus features |
 
 At runtime Genie uses `gpt-oss-120b`, `gpt-oss-20b` and `qwen3.8-27b` on Groq, then `gemini-3.5-flash-lite` and
-`gemini-3.1-flash-lite`.
+`gemini-3.1-flash-lite`. Voice input uses `whisper-large-v3` on Groq.

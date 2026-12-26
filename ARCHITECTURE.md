@@ -34,6 +34,7 @@ flowchart LR
 | `guardrails.py` | Diet, allergen and injection checks; reads allergens, diets and price limits from chat text |
 | `mcp_server.py` | Typed MCP tools, thin wrappers over the services |
 | `genie.py`, `llm.py` | Agent loop and confirmation gate; model fallback |
+| `moment.py` | Time and weather for suggestions, from Open-Meteo. Only the city centre is sent, never the address |
 | `api/` | REST routes, chat stream, order event stream |
 | `static/` | The web page: plain HTML, CSS and JavaScript |
 
@@ -112,7 +113,11 @@ when it doesn't. Code adds one safeguard: if Genie's reply asks something, the n
   varies between models. That is why the money and safety rules don't depend on them.
 - **Injection filtering uses patterns.** A new phrasing could get past them. The confirmation id, dish checks and fixed
   address still hold when it does.
-- **Chat phrases are read with patterns too**, in English only. The profile is the dependable place for an allergy.
+- **Chat phrases are read with patterns too**, in English and Hinglish. The profile is the dependable place for an
+  allergy.
+- **Speech becomes ordinary chat text.** Every guardrail therefore applies to it, and a misheard word can at worst
+  change the cart: placing the order still needs a "yes" to a preview. Silence is dropped using Whisper's own score,
+  because it invents words for it.
 - **Plain JavaScript page** with no build step. It is quick to load and easy to change, but a larger UI would want React.
 - **Search filters in Python** after loading one city's restaurants. That is fast at 3,000 dishes and would move into SQL
   for a bigger catalogue.
