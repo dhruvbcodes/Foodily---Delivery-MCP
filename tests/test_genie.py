@@ -171,12 +171,28 @@ def test_order_events_stream_until_final(client, make_user):
     assert client.get(f"/api/orders/{order_id}/events", headers=make_user()).status_code == 404
 
 
-@pytest.mark.parametrize("message", ["yes", "Yes!", "yes please", "yep, place the order", "confirm"])
+@pytest.mark.parametrize(
+    "message",
+    ["yes", "Yes!", "yes please", "yep, place the order", "confirm", "haan ji", "haan order kar do"],
+)
 def test_is_yes(message):
     assert genie.is_yes(message)
 
 
-@pytest.mark.parametrize("message", ["yes but add a coke", "no", "ok", "yesterday", "place it?", "do it", ""])
+@pytest.mark.parametrize(
+    "message",
+    [
+        "yes but add a coke",
+        "no",
+        "ok",
+        "yesterday",
+        "haan par ek aur dosa",
+        "kar do",
+        "place it?",
+        "do it",
+        "",
+    ],
+)
 def test_is_not_yes(message):
     assert not genie.is_yes(message)
 
@@ -191,15 +207,29 @@ def test_is_not_yes(message):
         ("no nuts", ["peanut", "tree_nut"]),
         ("egg fried rice please", []),
         ("no, egg is fine", []),
+        ("kuch teekha chahiye, moongphali nahi", ["peanut"]),
+        ("bina doodh aur gehu ke khana", ["dairy", "gluten"]),
+        ("mujhe jhinga se allergy hai", ["shellfish"]),
+        ("anda mat dalna", ["egg"]),
+        ("anda biryani chahiye", []),
     ],
 )
 def test_stated_allergens(message, allergens):
     assert stated_allergens(message) == allergens
 
 
+def test_reply_language():
+    assert "Hinglish" in genie.reply_language("kuch teekha chahiye")
+    assert genie.reply_language("make it two") == genie.reply_language("under ₹300") == "Reply in English."
+    assert "user's message" in genie.reply_language("कुछ तीखा")
+
+
 def test_stated_limit():
     assert stated_limit("spicy under 300 that arrives within 30 minutes") == 300
     assert stated_limit("max Rs. 1,200") == 1200
+    assert stated_limit("300 ke andar kuch do") == 300
+    assert stated_limit("500 rupaye tak, 30 minute ke andar") == 500
+    assert stated_limit("30 minute ke andar") is None
     assert stated_limit("in under 30 min") is None and stated_limit("two dosas") is None
 
 

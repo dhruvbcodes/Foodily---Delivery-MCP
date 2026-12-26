@@ -31,6 +31,7 @@ from twiggy.guardrails import (
 )
 from twiggy.mcp_server import mcp_app
 from twiggy.models import Conversation, User
+from twiggy.moment import moment
 from twiggy.services.orders import list_orders, usual_order
 
 MAX_STEPS = 6
@@ -45,7 +46,8 @@ Act or ask:
 - If the message names a dish, cuisine, diet, price, spice or time, act: search, pick the best match and add it \
 to the cart. Do not ask which one. "For two" means quantity 2.
 - If it gives nothing to search for ("something nice"), or refers to something that is not in the cart or the \
-chat ("make it two" with an empty cart), ask exactly one short question and call no tools.
+chat ("make it two" with an empty cart), ask exactly one short question and call no tools. If they gave nothing to search for, offer two ideas in it that \
+suit the time and weather.
 - Questions about food get an answer, not a cart change.
 
 Rules:
@@ -60,15 +62,15 @@ don't mention it: the app does.
 below the current dish's spice.
 - To swap a dish, find the replacement first (same restaurant if the cart has other dishes), then remove the old \
 one with update_cart_item quantity 0, then add the new one in the same quantity.
-- To set a quantity use update_cart_item; add_to_cart adds to what is there.
+- To set a quantity ("make it two") use update_cart_item; add_to_cart adds to what is there.
 - "Cancel" before an order is placed means empty the cart with update_cart_item. For a placed order call \
 cancel_order with the id from their past orders; don't ask the user for ids.
 - Do not call the same search twice. If a search is empty, drop one filter, but never diet or allergens.
 
-After a cart change, say what changed in one short sentence and stop. The app then shows the total and asks the \
-user to confirm, so never ask "shall I order?" and never claim an order was placed. When the user wants to check \
+After a cart change, say what changed in one short sentence without the total, and stop. The app then shows the \
+total and asks the user to confirm, so never ask "shall I order?" and never claim an order was placed. When the user wants to check \
 out, call preview_order.
-Reply in the language of the user's latest message (English message, English reply), in one to three short sentences of plain text without markdown or ids."""
+Reply in one to three short sentences of plain text without markdown or ids."""
 
 DIETS = {
     "veg": "vegetarian, no egg",
@@ -77,15 +79,50 @@ DIETS = {
     "nonveg": "eats everything, veg dishes too",
 }
 
-CLAIMS_CHANGE = re.compile(r"\b(added|swapped|replaced|updated|removed)\b", re.IGNORECASE)
+CLAIMS_CHANGE = re.compile(
+    r"\b(added|swapped|replaced|updated|removed|kar diya|kar di|daal diya|hata diya)\b", re.IGNORECASE
+)
 ORDER_PLACED = "Order placed with"
 
 CART_TOOLS = {"add_to_cart", "update_cart_item"}
 HIDDEN_TOOLS = {"place_order"}
 CONSTRAINED_TOOLS = {"search_restaurants", "get_menu", "add_to_cart"}
 
-_YES_WORDS = {"yes", "yep", "yeah", "yup", "haan", "confirm", "confirmed"}
-_YES_FILLER = {"please", "place", "the", "order", "it", "go", "ahead", "do", "now", "thanks", "i"}
+_YES_WORDS = {"yes", "yep", "yeah", "yup", "haan", "haanji", "haji", "confirm", "confirmed"}
+_YES_FILLER = {
+    "please",
+    "place",
+    "the",
+    "order",
+    "it",
+    "go",
+    "ahead",
+    "do",
+    "now",
+    "thanks",
+    "i",
+    "ji",
+    "kar",
+    "karo",
+    "dijiye",
+}
+
+
+_HINGLISH_RE = re.compile(
+    r"\b(?:kuch|nahi|nahin|chahiye|hai|karo|kar|mujhe|ke|ka|ki|ko|aur|wala|wali|dikhao|khana|haan|accha|thoda|ek|bhai|yaar)\b",
+    re.IGNORECASE,
+)
+
+
+def reply_language(text: str) -> str:
+    """Told to the model each turn: left to guess, small models answer English in Hinglish and the reverse."""
+    if _HINGLISH_RE.search(text):
+        return 'Reply in Hinglish, in Latin letters. In "do kar do" the first "do" means two.'
+    return (
+        "Reply in English."
+        if text.isascii() or "₹" in text
+        else "Reply in the language of the user's message."
+    )
 
 
 def is_yes(text: str) -> bool:
@@ -106,6 +143,7 @@ def _load(user_id: UUID) -> SimpleNamespace:
         facts = [
             f"Diet: {DIETS[user.diet]}. Allergens: {allergens}. City: {user.city}. Budget: ₹{user.default_budget}."
         ]
+        facts.append(f"Now: {moment(user.city).label}.")
         if usual:
             facts.append(
                 f"Their usual: {usual.restaurant.name} ({usual.restaurant_id}), {_lines(usual.lines)}"
@@ -236,6 +274,7 @@ class Turn:
         self.pending: dict | None = None
         self.messages = [*chat.messages, {"role": "user", "content": text}]
         self.limit = _limit(self.messages)
+        self.empty_searches = 0
         self.cart_touched = False
         self.cart_changed = False
         self.stats = {"tool_calls": 0, "waited": 0.0, "models": {}}
@@ -259,6 +298,10 @@ class Turn:
             summary = text
         else:
             text, summary = describe(name, data)
+        if name == "search_restaurants" and data and not data["count"]:
+            self.empty_searches += 1
+            if self.empty_searches > 1:
+                text = "Still nothing. Do not search again: tell the user what you could not find."
         shown = {k: v for k, v in args.items() if v not in (None, [], "") and (k, v) != ("diet", "nonveg")}
         if name == "place_order":
             shown = {}
@@ -327,6 +370,7 @@ class Turn:
 
         cart = (await self.mcp.call_tool("view_cart", {})).structured_content
         extra = f"\nAlso avoid (said in chat): {', '.join(self.avoid)}." if self.avoid else ""
+        extra += f"\n{reply_language(self.text)}"
         if self.limit:
             extra += f"\nPrice limit for this order (said in chat): ₹{self.limit}."
         system = {

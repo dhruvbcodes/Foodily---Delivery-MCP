@@ -37,10 +37,22 @@ def diet_allows(diet: str, veg_type: str, jain_friendly: bool) -> bool:
 CANONICAL_ALLERGENS = ("dairy", "gluten", "soy", "peanut", "tree_nut", "egg", "shellfish")
 
 _ALLERGEN_SYNONYMS: dict[str, tuple[str, ...]] = {
-    "dairy": ("dairy", "milk", "lactose", "cheese", "paneer", "butter", "ghee", "curd", "cream", "yogurt"),
-    "gluten": ("gluten", "wheat", "maida", "atta", "celiac", "coeliac"),
+    "dairy": (
+        "dairy",
+        "milk",
+        "lactose",
+        "cheese",
+        "paneer",
+        "butter",
+        "ghee",
+        "curd",
+        "cream",
+        "yogurt",
+        "doodh",
+    ),
+    "gluten": ("gluten", "wheat", "maida", "atta", "celiac", "coeliac", "gehu"),
     "soy": ("soy", "soya", "soybean", "tofu"),
-    "peanut": ("peanut", "groundnut", "moongphali"),
+    "peanut": ("peanut", "groundnut", "moongphali", "moong phali", "mungfali"),
     "tree_nut": (
         "tree_nut",
         "tree nut",
@@ -52,8 +64,8 @@ _ALLERGEN_SYNONYMS: dict[str, tuple[str, ...]] = {
         "kaju",
         "badam",
     ),
-    "egg": ("egg",),
-    "shellfish": ("shellfish", "prawn", "shrimp", "crab", "lobster", "seafood_shellfish"),
+    "egg": ("egg", "anda", "ande"),
+    "shellfish": ("shellfish", "prawn", "shrimp", "crab", "lobster", "jhinga", "seafood_shellfish"),
 }
 _LOOKUP = {syn: canon for canon, syns in _ALLERGEN_SYNONYMS.items() for syn in syns}
 
@@ -96,25 +108,29 @@ def normalize_allergens(values: list[str] | None) -> list[str]:
 
 _ALLERGEN_WORDS = (
     r"(?:dairy|milk|lactose|gluten|wheat|soya?|peanuts?|groundnuts?|tree nuts?|nuts?|cashews?|almonds?"
-    r"|eggs?|shellfish|prawns?|shrimps?|crabs?)"
+    r"|eggs?|shellfish|prawns?|shrimps?|crabs?"
+    r"|doodh|gehu|moong ?phali|mungfali|kaju|badam|anda|ande|jhinga)"
 )
+_ALLERGEN_LIST = rf"({_ALLERGEN_WORDS}(?:(?:\s*,\s*|\s+(?:and|or|aur|ya)\s+)(?:no\s+)?{_ALLERGEN_WORDS})*)"
 _AVOID_RE = re.compile(
-    rf"\b(?:no|without|avoid|allergic to|allergy to|intolerant to|can't (?:eat|have))\s+(?:any\s+)?"
-    rf"({_ALLERGEN_WORDS}(?:(?:\s*,\s*|\s+(?:and|or)\s+)(?:no\s+)?{_ALLERGEN_WORDS})*)"
-    rf"|\b({_ALLERGEN_WORDS})[\s-]+(?:free|allergy|intolerant)\b",
+    rf"\b(?:no|without|avoid|allergic to|allergy to|intolerant to|can't (?:eat|have)|bina)\s+(?:any\s+)?{_ALLERGEN_LIST}"
+    rf"|\b({_ALLERGEN_WORDS})[\s-]+(?:free|allergy|intolerant)\b"
+    # Hinglish puts the "no" after the food: "moongphali nahi", "anda mat dalna", "doodh se allergy hai".
+    rf"|\b{_ALLERGEN_LIST}\s+(?:nahi|nahin|mat|ke bina|se allergy|se allergic|ki allergy)\b",
     re.IGNORECASE,
 )
 
 
 def stated_allergens(text: str) -> list[str]:
-    """Allergens a chat message says to avoid: 'no peanuts', 'gluten free', 'allergic to soy and eggs'."""
-    phrases = [a or b for a, b in _AVOID_RE.findall(text)]
+    """Allergens a chat message says to avoid: 'no peanuts', 'gluten free', 'moongphali nahi'."""
+    phrases = ["".join(groups) for groups in _AVOID_RE.findall(text)]
     return normalize_allergens([w for p in phrases for w in re.findall(_ALLERGEN_WORDS, p, re.IGNORECASE)])
 
 
 _LIMIT_RE = re.compile(
     r"\b(?:under|below|within|less than|at most|up to|max(?:imum)?|budget(?: of| is)?)\s*(?:₹|rs\.?|inr)?\s*"
-    r"(\d[\d,]*)\b(?!\s*(?:min|hour|hr|km))",
+    r"(\d[\d,]*)\b(?!\s*(?:min|hour|hr|km))"
+    r"|(\d[\d,]*)\s*(?:rs\.?|rupees?|rupaye|rupay)?\s*(?:ke andar|se kam|tak)\b",
     re.IGNORECASE,
 )
 
@@ -122,14 +138,14 @@ _LIMIT_RE = re.compile(
 def stated_limit(text: str) -> int | None:
     """The most the user wants to spend: 'under ₹300', 'max 500'. Times ('within 30 minutes') don't count."""
     found = _LIMIT_RE.findall(text)
-    return int(found[-1].replace(",", "")) or None if found else None
+    return int("".join(found[-1]).replace(",", "")) or None if found else None
 
 
 def stated_diet(text: str) -> str | None:
     """A diet the user claims in a chat message ('I am vegetarian', 'jain food')."""
     if re.search(r"\bjain\b", text, re.IGNORECASE):
         return "jain"
-    if re.search(r"(?<!non)(?<!non[\s-])\b(?:veg|vegetarian)\b", text, re.IGNORECASE):
+    if re.search(r"(?<!non)(?<!non[\s-])\b(?:veg|vegetarian|shakahari)\b", text, re.IGNORECASE):
         return "veg"
     return None
 

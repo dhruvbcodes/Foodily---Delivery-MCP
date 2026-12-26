@@ -16,7 +16,9 @@ from twiggy.config import get_settings
 
 get_settings.cache_clear()
 
+from twiggy import moment
 from twiggy.db import get_engine, session_scope
+from twiggy.geo import CITY_CENTRES
 from twiggy.main import app
 from twiggy.models import Base
 from twiggy.seed import seed
@@ -30,6 +32,11 @@ def _database():
     with session_scope() as s:
         seed(s)
     yield
+
+
+@pytest.fixture(autouse=True)
+def _no_weather_calls(monkeypatch):
+    monkeypatch.setattr(moment, "_cache", {city: (float("inf"), None) for city in CITY_CENTRES})
 
 
 @pytest.fixture(scope="session")
