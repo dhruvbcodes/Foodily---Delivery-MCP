@@ -199,7 +199,7 @@ at any time of day; otherwise every restaurant would be closed between 02:00 and
 
 ## AI usage log
 
-Built with Claude Code (Claude Opus) between 23 and 26 December 2026. Claude wrote most of the code, tests and docs.
+Built with Claude Code (Claude Opus) between 23 and 26 December 2026.
 Dhruv chose the stack and scope, reviewed the plan before implementation, and made the product decisions.
 
 | Date | What the AI did | Decided by Dhruv |
