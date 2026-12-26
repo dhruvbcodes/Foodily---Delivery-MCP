@@ -118,6 +118,11 @@ def test_allergen_said_in_chat_sticks(script, say, make_user):
     assert not tool["ok"] and "ALLERGEN_CONFLICT" in tool["summary"]
 
 
+def test_claiming_a_change_without_a_tool_call_is_caught(script, say, make_user):
+    script += ["Added the dosa.", ("add_to_cart", {"dish_id": "D0001"}), "Added the dosa."]
+    assert "preview" in names(say(make_user(), "a dosa please"))
+
+
 def test_price_limit_outlives_the_message(script, say, make_user):
     user = make_user()
     script += ["Nothing found. Something else?", ("search_restaurants", {"max_price": 900}), "Here are some."]

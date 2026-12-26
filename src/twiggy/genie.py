@@ -68,7 +68,7 @@ cancel_order with the id from their past orders; don't ask the user for ids.
 After a cart change, say what changed in one short sentence and stop. The app then shows the total and asks the \
 user to confirm, so never ask "shall I order?" and never claim an order was placed. When the user wants to check \
 out, call preview_order.
-Reply in the user's language, in one to three short sentences of plain text without markdown or ids."""
+Reply in the language of the user's latest message (English message, English reply), in one to three short sentences of plain text without markdown or ids."""
 
 DIETS = {
     "veg": "vegetarian, no egg",
@@ -77,6 +77,7 @@ DIETS = {
     "nonveg": "eats everything, veg dishes too",
 }
 
+CLAIMS_CHANGE = re.compile(r"\b(added|swapped|replaced|updated|removed)\b", re.IGNORECASE)
 ORDER_PLACED = "Order placed with"
 
 CART_TOOLS = {"add_to_cart", "update_cart_item"}
@@ -235,6 +236,7 @@ class Turn:
         self.pending: dict | None = None
         self.messages = [*chat.messages, {"role": "user", "content": text}]
         self.limit = _limit(self.messages)
+        self.cart_touched = False
         self.cart_changed = False
         self.stats = {"tool_calls": 0, "waited": 0.0, "models": {}}
 
@@ -262,6 +264,7 @@ class Turn:
             shown = {}
         self.emit("tool", {"name": name, "args": shown, "ok": data is not None, "summary": summary})
         if data and name in CART_TOOLS:
+            self.cart_touched = True
             self.cart_changed = bool(data["items"])
             self.emit("cart", data)
         return data, text
@@ -338,6 +341,7 @@ class Turn:
             for t in (await self.mcp.list_tools()).tools
             if t.name not in HIDDEN_TOOLS
         ]
+        corrected = False
         for _ in range(MAX_STEPS):
             out = await llm.complete(
                 [system, *_window(self.messages)], tools, lambda t: self.emit("text", {"text": t})
@@ -350,6 +354,13 @@ class Turn:
             message = {"role": "assistant", "content": out.text}
             self.messages.append(message)
             if not out.tool_calls:
+                if CLAIMS_CHANGE.search(out.text) and not self.cart_touched and not corrected:
+                    # It says the cart changed, but it never called a tool. Make it do the work.
+                    corrected = True
+                    self.messages.pop()
+                    self.emit("text", {"text": "\n\n"})
+                    system["content"] += "\nYou said the cart changed but called no tool. Call it now."
+                    continue
                 break
             message["tool_calls"] = out.tool_calls
             for call in out.tool_calls:
