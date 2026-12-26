@@ -112,6 +112,19 @@ def stated_allergens(text: str) -> list[str]:
     return normalize_allergens([w for p in phrases for w in re.findall(_ALLERGEN_WORDS, p, re.IGNORECASE)])
 
 
+_LIMIT_RE = re.compile(
+    r"\b(?:under|below|within|less than|at most|up to|max(?:imum)?|budget(?: of| is)?)\s*(?:₹|rs\.?|inr)?\s*"
+    r"(\d[\d,]*)\b(?!\s*(?:min|hour|hr|km))",
+    re.IGNORECASE,
+)
+
+
+def stated_limit(text: str) -> int | None:
+    """The most the user wants to spend: 'under ₹300', 'max 500'. Times ('within 30 minutes') don't count."""
+    found = _LIMIT_RE.findall(text)
+    return int(found[-1].replace(",", "")) or None if found else None
+
+
 def stated_diet(text: str) -> str | None:
     """A diet the user claims in a chat message ('I am vegetarian', 'jain food')."""
     if re.search(r"\bjain\b", text, re.IGNORECASE):

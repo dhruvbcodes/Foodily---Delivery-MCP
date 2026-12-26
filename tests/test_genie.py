@@ -5,7 +5,7 @@ import json
 import pytest
 
 from twiggy import genie, llm
-from twiggy.guardrails import stated_allergens, stated_diet
+from twiggy.guardrails import stated_allergens, stated_diet, stated_limit
 
 
 @pytest.fixture
@@ -118,6 +118,15 @@ def test_allergen_said_in_chat_sticks(script, say, make_user):
     assert not tool["ok"] and "ALLERGEN_CONFLICT" in tool["summary"]
 
 
+def test_price_limit_outlives_the_message(script, say, make_user):
+    user = make_user()
+    script += ["Nothing found. Something else?", ("search_restaurants", {"max_price": 900}), "Here are some."]
+    say(user, "a dessert under ₹150")
+    assert dict(say(user, "go with your suggestion"))["tool"]["args"]["max_price"] == 150
+    script += [("add_to_cart", {"dish_id": "D0001"}), "Added it."]
+    assert "above the ₹150 you asked for" in text(say(user, "the dosa then"))
+
+
 def test_allergen_said_after_adding_blocks_the_preview(script, say, make_user):
     user = make_user()
     script += [("add_to_cart", {"dish_id": "D0003"}), "Added it.", ("preview_order", {}), "It has nuts."]
@@ -181,6 +190,12 @@ def test_is_not_yes(message):
 )
 def test_stated_allergens(message, allergens):
     assert stated_allergens(message) == allergens
+
+
+def test_stated_limit():
+    assert stated_limit("spicy under 300 that arrives within 30 minutes") == 300
+    assert stated_limit("max Rs. 1,200") == 1200
+    assert stated_limit("in under 30 min") is None and stated_limit("two dosas") is None
 
 
 def test_stated_diet():

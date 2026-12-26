@@ -36,7 +36,7 @@ async def complete(messages: list[dict], tools: list[dict], on_text: Callable[[s
     keys = {"groq": s.groq_api_key, "gemini": s.gemini_api_key}
     models = [m.strip().split(":", 1) for m in s.llm_models.split(",")]
     waited = 0.0
-    for last_round in (False, True):
+    for last_round in (False, False, True):
         waits = []
         for provider, model in models:
             if not keys[provider]:
@@ -44,7 +44,7 @@ async def complete(messages: list[dict], tools: list[dict], on_text: Callable[[s
             out = Completion(model=model, waited=waited)
             try:
                 async with openai.AsyncOpenAI(
-                    api_key=keys[provider], base_url=PROVIDERS[provider], max_retries=0, timeout=20
+                    api_key=keys[provider], base_url=PROVIDERS[provider], max_retries=0, timeout=10
                 ) as client:
                     await _stream(client, out, _for_provider(provider, messages), tools, on_text)
                 return out
@@ -57,8 +57,9 @@ async def complete(messages: list[dict], tools: list[dict], on_text: Callable[[s
         # Per-minute limits clear in seconds; a daily limit does not, so don't wait for that.
         if last_round or not waits or min(waits) > MAX_WAIT_SECONDS:
             break
-        waited = min(waits) + 0.5
-        await asyncio.sleep(waited)
+        pause = min(waits) + 0.5
+        waited += pause
+        await asyncio.sleep(pause)
     raise LLMUnavailable("no model available")
 
 
