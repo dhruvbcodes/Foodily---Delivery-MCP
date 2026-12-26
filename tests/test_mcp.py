@@ -52,6 +52,18 @@ def test_tools_have_typed_schemas(rpc, make_user):
     assert all(t["inputSchema"] and t["outputSchema"] for t in tools.values())
 
 
+def test_search_understands_loose_requests(call, rpc, make_user):
+    user = make_user(city="Delhi")
+    tools = {t["name"]: t for t in rpc(user, "tools/list").json()["result"]["tools"]}
+    cuisine = tools["search_restaurants"]["inputSchema"]["properties"]["cuisine"]
+    assert "enum" not in cuisine and {"type": "null"} in cuisine["anyOf"]  # null must stay valid
+
+    found = call(user, "search_restaurants", query="jain food, gluten free")
+    assert found["count"] and found["applied_filters"]["diet"] == "jain"
+    assert found["applied_filters"]["avoid_allergens"] == ["gluten"]
+    assert call(user, "search_restaurants", query="chicken biryani")["count"] == 0  # none in Delhi
+
+
 def test_search_to_cart(call, make_user):
     user = make_user(diet="veg", allergens=["peanut"])
     found = call(user, "search_restaurants", min_spice=3, max_price=300, max_eta_minutes=30)

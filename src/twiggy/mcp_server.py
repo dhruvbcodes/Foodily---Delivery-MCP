@@ -94,11 +94,8 @@ Spice = Annotated[int | None, Field(ge=0, le=5)]
 @mcp.tool(annotations=READ_ONLY)
 def search_restaurants(
     query: Annotated[str | None, Field(description="Restaurant, cuisine or dish name")] = None,
-    cuisine: Annotated[
-        str | None,
-        # Listed for the model, but not enforced: "chinese" or "Indian" still match.
-        Field(json_schema_extra={"enum": CUISINES}),
-    ] = None,
+    # Listed for the model, but not enforced: "chinese" or "Indian" still match.
+    cuisine: Annotated[str, Field(json_schema_extra={"enum": CUISINES})] | None = None,
     diet: StricterDiet = None,
     avoid_allergens: AvoidAllergens = None,
     max_price: Annotated[int | None, Field(gt=0, description="Max price per dish in rupees")] = None,

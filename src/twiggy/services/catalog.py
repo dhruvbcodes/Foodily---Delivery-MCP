@@ -10,7 +10,14 @@ from sqlalchemy.orm import Session, selectinload
 from twiggy.config import get_settings
 from twiggy.errors import NotFound, TwiggyError
 from twiggy.geo import delivery_eta, haversine_km, normalize_city, within_hours
-from twiggy.guardrails import Constraints, check_dish, sanitize_untrusted
+from twiggy.guardrails import (
+    Constraints,
+    check_dish,
+    sanitize_untrusted,
+    stated_allergens,
+    stated_diet,
+    strictest_diet,
+)
 from twiggy.models import Dish, Restaurant, User
 from twiggy.schemas import DishBrief, DishOut, MenuOut, RestaurantSummary, SearchOut
 
@@ -95,18 +102,45 @@ class SearchFilters:
         return {k: v for k, v in self.__dict__.items() if v not in (None, False, [], "relevance")}
 
 
+# Words that describe a meal but appear in no dish name. Diet and allergen words become filters instead.
+_NOT_DISH_WORDS = {
+    *(
+        "a",
+        "an",
+        "the",
+        "some",
+        "me",
+        "with",
+        "and",
+        "no",
+        "without",
+        "free",
+        "food",
+        "dish",
+        "dishes",
+        "meal",
+    ),
+    *("lunch", "dinner", "breakfast", "snack", "light", "spicy", "jain", "vegetarian"),
+    *("gluten", "dairy", "soy", "nut", "nuts", "peanut", "peanuts", "shellfish"),
+}
+
+
 def _text_match(needle: str, *hay: str) -> bool:
-    n = needle.lower().strip()
-    words = [w for w in n.replace(",", " ").split() if w not in ("food", "the", "a", "some", "me")]
+    """True if every meaningful word is present. "jain food" has none, so it matches everything."""
+    words = [
+        w for w in needle.lower().replace(",", " ").replace("-", " ").split() if w not in _NOT_DISH_WORDS
+    ]
     blob = " ".join(hay).lower()
-    return n in blob or (bool(words) and all(w in blob for w in words))
+    return needle.lower().strip() in blob or all(w in blob for w in words)
 
 
 def search_restaurants(session: Session, user: User, f: SearchFilters) -> SearchOut:
     city = normalize_city(f.city) if f.city else user.city
     if city is None:
         raise TwiggyError("UNKNOWN_CITY", f"Twiggy does not deliver in {f.city}.")
-    c = user_constraints(user, "veg" if f.veg_only else f.diet, f.avoid_allergens)
+    said = f.query or ""
+    diet = strictest_diet("veg" if f.veg_only else f.diet, stated_diet(said))
+    c = user_constraints(user, diet, (f.avoid_allergens or []) + stated_allergens(said))
     rows = session.scalars(
         select(Restaurant).where(Restaurant.city == city).options(selectinload(Restaurant.dishes))
     ).all()
