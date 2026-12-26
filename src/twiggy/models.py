@@ -80,6 +80,17 @@ class AuthToken(Base):
     user: Mapped[User] = relationship(lazy="joined")
 
 
+class LoginAttempt(Base):
+    """Login tries for one email from one address within the current window. Cleared by a correct password."""
+
+    __tablename__ = "login_attempts"
+
+    email: Mapped[str] = mapped_column(String(320), primary_key=True)
+    ip: Mapped[str] = mapped_column(String(64), primary_key=True)
+    count: Mapped[int] = mapped_column(Integer)
+    window_started_at: Mapped[datetime] = mapped_column(TS)
+
+
 class Restaurant(Base):
     __tablename__ = "restaurants"
 

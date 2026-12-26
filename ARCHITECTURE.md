@@ -53,7 +53,8 @@ erDiagram
   orders ||--o{ order_events : logs
 ```
 
-- **Tokens** are random and stored only as SHA-256 hashes. Passwords use bcrypt.
+- **Tokens** are random and stored only as SHA-256 hashes. Passwords use bcrypt. Five login tries per email and network
+  address are allowed every 5 minutes, so guessing is slow but a stranger can't lock out the real owner.
 - **A cart** holds one restaurant's dishes and has a `version` that goes up on every change.
 - **An order confirmation** is tied to one user and one cart version. It works once and expires after 10 minutes.
 - **An order** copies its lines, prices and delivery address, so later profile or menu changes don't alter it.

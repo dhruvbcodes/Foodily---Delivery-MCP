@@ -54,8 +54,10 @@ def signup(body: SignupIn, response: Response, session: DB):
 
 
 @router.post("/auth/login", response_model=TokenOut, tags=["auth"])
-def login(body: LoginIn, response: Response, session: DB):
-    _, token = users.login(session, body)
+def login(body: LoginIn, request: Request, response: Response, session: DB):
+    # Vercel sets x-real-ip itself, so a client can't fake it there.
+    ip = request.headers.get("x-real-ip") or request.client.host
+    _, token = users.login(session, body, ip)
     _set_cookie(response, token)
     return TokenOut(token=token)
 

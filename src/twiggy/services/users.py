@@ -1,16 +1,20 @@
 import secrets
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import case, delete, func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from twiggy.config import get_settings
-from twiggy.errors import Conflict, Unauthorized
+from twiggy.errors import Conflict, TwiggyError, Unauthorized
 from twiggy.geo import CITY_CENTRES
-from twiggy.models import User
+from twiggy.models import LoginAttempt, User
 from twiggy.schemas import EvalProfileIn, LoginIn, ProfileUpdate, SignupIn
 from twiggy.security import hash_password, issue_token, verify_password
+
+MAX_LOGIN_ATTEMPTS = 5
+LOGIN_WINDOW = timedelta(minutes=5)
 
 
 def _coords(city: str, lat: float | None, lng: float | None) -> tuple[float, float]:
@@ -45,11 +49,36 @@ def signup(session: Session, data: SignupIn) -> tuple[User, str]:
     return user, token
 
 
-def login(session: Session, data: LoginIn) -> tuple[User, str]:
+def _count_attempt(session: Session, email: str, ip: str) -> int:
+    """Record a login try and return how many there were in this window. One statement, so it is race-free."""
+    now = datetime.now(UTC)
+    expired = LoginAttempt.window_started_at < now - LOGIN_WINDOW
+    count = session.scalar(
+        insert(LoginAttempt)
+        .values(email=email, ip=ip, count=1, window_started_at=now)
+        .on_conflict_do_update(
+            index_elements=["email", "ip"],
+            set_={
+                "count": case((expired, 1), else_=LoginAttempt.count + 1),
+                "window_started_at": case((expired, now), else_=LoginAttempt.window_started_at),
+            },
+        )
+        .returning(LoginAttempt.count)
+    )
+    session.commit()  # a failed login raises, which would roll the count back
+    return count
+
+
+def login(session: Session, data: LoginIn, ip: str) -> tuple[User, str]:
+    # Counted per address too, so a stranger can't lock someone out of their own account.
+    attempt = {"email": data.email.lower(), "ip": ip[:64]}
+    if _count_attempt(session, **attempt) > MAX_LOGIN_ATTEMPTS:
+        raise TwiggyError("TOO_MANY_ATTEMPTS", "Too many login attempts. Try again in 5 minutes.", 429)
     user = session.scalar(select(User).where(func.lower(User.email) == data.email.lower()))
     # Same error for unknown email and wrong password.
     if user is None or not verify_password(data.password, user.password_hash):
         raise Unauthorized("INVALID_CREDENTIALS", "Email or password is incorrect.")
+    session.execute(delete(LoginAttempt).filter_by(**attempt))
     token = issue_token(session, user, "session", timedelta(days=get_settings().session_ttl_days), "web")
     return user, token
 

@@ -5,7 +5,7 @@ from pathlib import Path
 from sqlalchemy import update
 
 from twiggy.db import session_scope
-from twiggy.models import Order, OrderConfirmation
+from twiggy.models import LoginAttempt, Order, OrderConfirmation
 from twiggy.services.orders import advance
 
 DISHES = json.loads((Path(__file__).resolve().parents[1] / "data" / "dishes.json").read_text())
@@ -319,3 +319,23 @@ def test_orders_are_isolated(client, make_user):
     assert client.get(f"/api/orders/{oid}", headers=b).status_code == 404
     assert client.post(f"/api/orders/{oid}/cancel", headers=b, json={}).status_code == 404
     assert client.get("/api/orders", headers=b).json() == []
+
+
+def test_login_is_blocked_after_five_wrong_passwords(client):
+    email = "lockout@example.com"
+    profile = {"email": email, "password": "right-pass-1", "name": "L", "city": "Pune"}
+    assert client.post("/api/auth/signup", json=profile).status_code == 201
+
+    def login(password, ip="10.0.0.1"):
+        body = {"email": email, "password": password}
+        return client.post("/api/auth/login", json=body, headers={"x-real-ip": ip}).status_code
+
+    assert [login("wrong") for _ in range(4)] == [401] * 4
+    assert login("right-pass-1") == 200  # a correct login clears the count
+    assert [login("wrong") for _ in range(6)] == [401] * 5 + [429]
+    assert login("right-pass-1") == 429
+    assert login("right-pass-1", ip="10.0.0.2") == 200  # the owner, elsewhere, is not locked out
+
+    with session_scope() as s:
+        s.execute(update(LoginAttempt).values(window_started_at=datetime.now(UTC) - timedelta(minutes=6)))
+    assert login("right-pass-1") == 200
