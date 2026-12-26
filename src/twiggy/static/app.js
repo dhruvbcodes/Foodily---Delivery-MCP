@@ -221,13 +221,14 @@ async function* serverEvents(response) {
   }
 }
 
-async function send(message) {
+async function send(message, { aloud = false } = {}) {
   if (busy) return;
   setBusy(true);
   $(".empty")?.remove();
   retirePreviews();
   $("#cart").classList.remove("open");
   add(el("p", { className: "me" }, message));
+  let reply = "";
   let bubble = add(el("p", { className: "genie busy" }));
 
   const place = (node) => {
@@ -237,8 +238,9 @@ async function send(message) {
   };
   const handlers = {
     text({ text }) {
+      reply += text;
       bubble.classList.remove("busy");
-      bubble.textContent = (bubble.textContent + text).trimStart();
+      bubble.textContent = (bubble.textContent + text).replaceAll("**", "").trimStart();
       log.scrollTop = log.scrollHeight;
     },
     tool: (data) => place(toolLine(data)),
@@ -260,6 +262,7 @@ async function send(message) {
   } catch (e) {
     handlers.error({ message: e.name === "TypeError" ? "The connection dropped. Check your internet and send it again." : e.message });
   } finally {
+    if (aloud) say(reply.replaceAll("**", ""));
     if (!bubble.textContent) bubble.remove();
     setBusy(false);
     if (!$("#app").hidden) drawCart(await api("GET", "/cart"));
@@ -276,11 +279,62 @@ $("#composer").onsubmit = (event) => {
   send(message);
 };
 
-function drawEmpty(usual) {
-  const ideas = ["Something spicy under ₹300, here in 30 minutes", "Biryani for two", "A light lunch"];
+// ---------------------------------------------------------------- voice
+
+// Replies are read out only when the user spoke. An empty text just unlocks speech on iOS.
+function say(text) {
+  speechSynthesis.cancel();
+  speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(text), { lang: "en-IN" }));
+}
+
+const mic = $("#mic");
+mic.hidden = !window.MediaRecorder || !navigator.mediaDevices;
+let recorder;
+
+mic.onclick = async () => {
+  if (recorder?.state === "recording") return recorder.stop();
+  say("");
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const chunks = [];
+    recorder = new MediaRecorder(stream, { audioBitsPerSecond: 32000 });
+    recorder.ondataavailable = (event) => chunks.push(event.data);
+    recorder.onstop = async () => {
+      clearTimeout(timer);
+      stream.getTracks().forEach((track) => track.stop());
+      mic.classList.remove("on");
+      mic.textContent = "Speak";
+      await sendSpeech(new Blob(chunks, { type: recorder.mimeType }));
+    };
+    recorder.start();
+    mic.classList.add("on");
+    mic.textContent = "Stop";
+    const timer = setTimeout(() => recorder.stop(), 30_000);
+  } catch {
+    add(el("p", { className: "genie error" }, "Genie can't use the microphone. Allow it in your browser settings, or type instead."));
+  }
+};
+
+async function sendSpeech(audio) {
+  setBusy(true);
+  let text;
+  try {
+    const response = await fetch("/api/voice", { method: "POST", headers: { "Content-Type": audio.type }, body: audio });
+    const data = await response.json();
+    text = response.ok ? data.text || "" : null;
+    if (!text) add(el("p", { className: "genie error" }, data.error?.message ?? "I didn't hear anything. Try again, a little closer to the mic."));
+  } catch {
+    add(el("p", { className: "genie error" }, "The connection dropped. Check your internet and try again."));
+  }
+  setBusy(false);
+  if (text) await send(text, { aloud: true });
+}
+
+function drawEmpty({ usual, moment, ideas }) {
   if (usual) ideas.unshift(`My usual from ${usual}`);
   add(el("div", { className: "empty" },
     el("h1", {}, "What do you feel like eating?"),
+    el("p", { className: "muted" }, moment),
     el("div", { className: "chips" }, ...ideas.map((idea) => el("button", { onclick: () => send(idea) }, idea)))));
 }
 
@@ -298,7 +352,7 @@ async function start() {
   $("#app").hidden = $("#top").hidden = false;
   log.replaceChildren();
   for (const { role, content } of chat.messages) add(el("p", { className: role === "user" ? "me" : "genie" }, content.trim()));
-  if (!chat.messages.length) drawEmpty(chat.usual);
+  if (!chat.messages.length) drawEmpty(chat);
   $("#message").focus();
 }
 

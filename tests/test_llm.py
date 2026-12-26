@@ -17,7 +17,7 @@ def providers(monkeypatch):
     monkeypatch.setattr(llm, "MAX_WAIT_SECONDS", 0)
     failures, seen = {}, {}
 
-    async def stream(client, out, messages, tools, on_text):
+    async def stream(client, effort, out, messages, tools, on_text):
         seen[out.model] = messages
         if out.model in failures:
             raise failures[out.model]
@@ -71,5 +71,30 @@ def test_tool_calls_without_an_index_stay_separate():
 
     out = llm.Completion(model="m")
     client = NS(chat=NS(completions=NS(create=create)))
-    asyncio.run(llm._stream(client, out, [], [], lambda _: None))
+    asyncio.run(llm._stream(client, "low", out, [], [], lambda _: None))
     assert [c["function"]["name"] for c in out.tool_calls] == ["view_cart", "get_menu"]
+
+
+@pytest.mark.parametrize(
+    "segments,text",
+    [
+        ([(" Masala dosa,", 0.01), (" no peanuts.", 0.02)], "Masala dosa, no peanuts."),
+        ([(" Thank you for watching.", 0.96)], ""),
+        ([(" .", 0.28)], ""),
+    ],
+)
+def test_transcribe_ignores_silence(monkeypatch, providers, segments, text):
+    async def create(**_):
+        return NS(segments=[NS(text=t, no_speech_prob=p) for t, p in segments])
+
+    class Client:
+        audio = NS(transcriptions=NS(create=create))
+
+        def __init__(self, **_): ...
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_): ...
+
+    monkeypatch.setattr(openai, "AsyncOpenAI", Client)
+    assert asyncio.run(llm.transcribe(b"...", "audio/webm")) == text

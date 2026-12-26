@@ -8,18 +8,21 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, Field
 
-from twiggy import genie
+from twiggy import genie, llm
 from twiggy.api.deps import token_from_request
 from twiggy.api.routes import DB, Me, track
 from twiggy.db import session_scope
+from twiggy.errors import TwiggyError
 from twiggy.models import Conversation, User
+from twiggy.moment import moment
 from twiggy.schemas import OrderOut
-from twiggy.services import orders
+from twiggy.services import catalog, orders
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api", tags=["genie"])
 
 TRACK_POLL_SECONDS = 2
+MAX_AUDIO_BYTES = 2_000_000
 
 
 class ChatIn(BaseModel):
@@ -28,7 +31,9 @@ class ChatIn(BaseModel):
 
 @router.get("/chat")
 def history(user: Me, session: DB):
-    """Past messages, and the user's usual order for the empty state."""
+    """Past messages, plus what the empty state shows: the moment, ideas for it, and the usual order."""
+    now = moment(user.city)
+    open_now = catalog.search_restaurants(session, user, catalog.SearchFilters(limit=25)).restaurants
     chat = session.get(Conversation, user.id)
     usual = orders.usual_order(session, user)
     return {
@@ -38,6 +43,8 @@ def history(user: Me, session: DB):
             if m["role"] != "tool" and m["content"]
         ],
         "usual": usual and usual.restaurant.name,
+        "moment": now.label,
+        "ideas": now.ideas({r.cuisine for r in open_now}),
     }
 
 
@@ -66,6 +73,18 @@ async def send(body: ChatIn, request: Request, user: Me):
     while event := await queue.get():
         yield ServerSentEvent(event=event[0], data=event[1])
     await task
+
+
+@router.post("/voice")
+async def voice(request: Request, user: Me):
+    """Turn a recording (the raw request body) into text for the user to send as a message."""
+    audio = await request.body()
+    if len(audio) > MAX_AUDIO_BYTES:
+        raise TwiggyError("AUDIO_TOO_LONG", "That recording is too long. Keep it under 30 seconds.", 413)
+    try:
+        return {"text": await llm.transcribe(audio, request.headers.get("content-type", "audio/webm"))}
+    except llm.LLMUnavailable as e:
+        raise TwiggyError("VOICE_UNAVAILABLE", "Voice isn't available right now. Please type it.", 503) from e
 
 
 def _track(user_id, order_id: str) -> OrderOut:

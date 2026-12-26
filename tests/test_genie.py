@@ -238,3 +238,23 @@ def test_stated_diet():
     assert stated_diet("I'm vegetarian") == "veg"
     assert stated_diet("non-veg please") is None and stated_diet("nonveg") is None
     assert stated_diet("vegetable biryani") is None
+
+
+def test_voice_endpoint(client, monkeypatch, make_user):
+    async def heard(audio, content_type):
+        assert (audio, content_type) == (b"sound", "audio/mp4")
+        return "one masala dosa"
+
+    def post(headers, body=b"sound"):
+        return client.post("/api/voice", headers={**headers, "content-type": "audio/mp4"}, content=body)
+
+    monkeypatch.setattr(llm, "transcribe", heard)
+    assert post(make_user()).json() == {"text": "one masala dosa"}
+    assert post({}).status_code == 401
+    assert post(make_user(), b"x" * 2_000_001).status_code == 413
+
+    async def busy(*_):
+        raise llm.LLMUnavailable
+
+    monkeypatch.setattr(llm, "transcribe", busy)
+    assert post(make_user()).status_code == 503

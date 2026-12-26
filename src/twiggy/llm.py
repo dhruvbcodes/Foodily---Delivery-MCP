@@ -14,6 +14,7 @@ PROVIDERS = {
     "gemini": "https://generativelanguage.googleapis.com/v1beta/openai/",
 }
 MAX_WAIT_SECONDS = 15
+MAX_SILENCE = 0.6  # Whisper invents words for silence, but scores it above this
 log = logging.getLogger(__name__)
 
 
@@ -46,7 +47,9 @@ async def complete(messages: list[dict], tools: list[dict], on_text: Callable[[s
                 async with openai.AsyncOpenAI(
                     api_key=keys[provider], base_url=PROVIDERS[provider], max_retries=0, timeout=10
                 ) as client:
-                    await _stream(client, out, _for_provider(provider, messages), tools, on_text)
+                    # Gemini at "low" sometimes put its reasoning into the reply.
+                    effort = "minimal" if provider == "gemini" else "low"
+                    await _stream(client, effort, out, _for_provider(provider, messages), tools, on_text)
                 return out
             except openai.APIError as e:
                 log.warning("%s failed: %s", model, e)
@@ -77,13 +80,13 @@ def _for_provider(provider: str, messages: list[dict]) -> list[dict]:
     ]
 
 
-async def _stream(client, out: Completion, messages, tools, on_text) -> None:
+async def _stream(client, effort: str, out: Completion, messages, tools, on_text) -> None:
     stream = await client.chat.completions.create(
         model=out.model,
         messages=messages,
         tools=tools,
         temperature=0.2,
-        reasoning_effort="low",
+        reasoning_effort=effort,
         max_completion_tokens=900,  # Groq counts this against the per-minute token limit
         stream=True,
         stream_options={"include_usage": True},
@@ -109,3 +112,29 @@ async def _stream(client, out: Completion, messages, tools, on_text) -> None:
             call["function"]["name"] += part.function.name or ""
             call["function"]["arguments"] += part.function.arguments or ""
     out.tool_calls = list(calls.values())
+
+
+async def transcribe(audio: bytes, content_type: str) -> str:
+    """Speech to text. Returns "" if nobody spoke."""
+    s = get_settings()
+    if not s.groq_api_key:
+        raise LLMUnavailable("GROQ_API_KEY is not set")
+    extension = content_type.partition("/")[2].partition(";")[0]  # "audio/webm;codecs=opus" -> "webm"
+    try:
+        async with openai.AsyncOpenAI(
+            api_key=s.groq_api_key, base_url=PROVIDERS["groq"], max_retries=0, timeout=20
+        ) as client:
+            heard = await client.audio.transcriptions.create(
+                model="whisper-large-v3",  # the turbo model can't tell silence from speech
+                file=(f"speech.{extension}", audio),
+                # "en" writes Hinglish in Latin letters and Hindi as English, which the guardrails can read.
+                language="en",
+                temperature=0,
+                response_format="verbose_json",
+            )
+    except openai.APIError as e:
+        log.warning("transcription failed: %s", e)
+        raise LLMUnavailable("transcription failed") from e
+    spoken = [s.text for s in heard.segments or [] if s.no_speech_prob < MAX_SILENCE]
+    text = "".join(spoken).strip()
+    return text if any(c.isalnum() for c in text) else ""
