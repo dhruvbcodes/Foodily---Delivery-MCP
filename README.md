@@ -106,7 +106,8 @@ user's own token. The model searches and edits the cart. Code decides everything
 time). It asks one question when there is nothing to search for, or when "it" refers to nothing in the cart or chat.
 
 **Rate limits:** Groq's free tier allowed 100 requests a day and 8,000 tokens a minute per model on our key, so Genie
-falls back through `LLM_MODELS` and waits out short limits. Confirming, checking out and live tracking use no model calls.
+goes down the `LLM_MODELS` list: three Groq models, then two Gemini ones if `GEMINI_API_KEY` is set. Confirming,
+checking out and live tracking use no model calls.
 
 ## Opening hours
 

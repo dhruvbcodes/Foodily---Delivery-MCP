@@ -222,7 +222,7 @@ class Turn:
         self.pending: dict | None = None
         self.messages = [*chat.messages, {"role": "user", "content": text}]
         self.cart_changed = False
-        self.stats = {"llm_calls": 0, "tool_calls": 0, "input_tokens": 0, "output_tokens": 0, "models": []}
+        self.stats = {"tool_calls": 0, "waited": 0.0, "models": {}}
 
     def say(self, text: str) -> None:
         self.emit("text", {"text": text})
@@ -322,11 +322,11 @@ class Turn:
             out = await llm.complete(
                 [system, *_window(self.messages)], tools, lambda t: self.emit("text", {"text": t})
             )
-            self.stats["llm_calls"] += 1
-            self.stats["input_tokens"] += out.input_tokens
-            self.stats["output_tokens"] += out.output_tokens
-            if out.model not in self.stats["models"]:
-                self.stats["models"].append(out.model)
+            self.stats["waited"] += out.waited
+            used = self.stats["models"].setdefault(out.model, {"calls": 0, "input": 0, "output": 0})
+            used["calls"] += 1
+            used["input"] += out.input_tokens
+            used["output"] += out.output_tokens
             message = {"role": "assistant", "content": out.text}
             self.messages.append(message)
             if not out.tool_calls:

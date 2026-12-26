@@ -9,6 +9,10 @@ import openai
 
 from twiggy.config import get_settings
 
+PROVIDERS = {
+    "groq": "https://api.groq.com/openai/v1",
+    "gemini": "https://generativelanguage.googleapis.com/v1beta/openai/",
+}
 MAX_WAIT_SECONDS = 15
 log = logging.getLogger(__name__)
 
@@ -24,32 +28,52 @@ class Completion:
     tool_calls: list[dict] = field(default_factory=list)
     input_tokens: int = 0
     output_tokens: int = 0
+    waited: float = 0.0  # seconds spent waiting out rate limits
 
 
 async def complete(messages: list[dict], tools: list[dict], on_text: Callable[[str], None]) -> Completion:
     s = get_settings()
-    if not s.groq_api_key:
-        raise LLMUnavailable("GROQ_API_KEY is not set")
-    async with openai.AsyncOpenAI(
-        api_key=s.groq_api_key, base_url=s.llm_base_url, max_retries=0, timeout=30
-    ) as client:
-        for last_round in (False, True):
-            waits = []
-            for model in s.llm_models.split(","):
-                out = Completion(model=model.strip())
-                try:
-                    await _stream(client, out, messages, tools, on_text)
-                    return out
-                except openai.APIError as e:
-                    log.warning("%s failed: %s", out.model, e)
-                    if out.text:  # already on the user's screen, so a retry would repeat it
-                        raise LLMUnavailable("stream broke") from e
-                    if isinstance(e, openai.RateLimitError):
-                        waits.append(float(e.response.headers.get("retry-after", 60)))
-            # Per-minute limits clear in seconds; a daily limit does not, so don't wait for that.
-            if last_round or not waits or min(waits) > MAX_WAIT_SECONDS:
-                raise LLMUnavailable("no model available")
-            await asyncio.sleep(min(waits) + 0.5)
+    keys = {"groq": s.groq_api_key, "gemini": s.gemini_api_key}
+    models = [m.strip().split(":", 1) for m in s.llm_models.split(",")]
+    waited = 0.0
+    for last_round in (False, True):
+        waits = []
+        for provider, model in models:
+            if not keys[provider]:
+                continue
+            out = Completion(model=model, waited=waited)
+            try:
+                async with openai.AsyncOpenAI(
+                    api_key=keys[provider], base_url=PROVIDERS[provider], max_retries=0, timeout=20
+                ) as client:
+                    await _stream(client, out, _for_provider(provider, messages), tools, on_text)
+                return out
+            except openai.APIError as e:
+                log.warning("%s failed: %s", model, e)
+                if out.text:  # already on the user's screen, so a retry would repeat it
+                    raise LLMUnavailable("stream broke") from e
+                if isinstance(e, openai.RateLimitError):
+                    waits.append(float(e.response.headers.get("retry-after", 60)))
+        # Per-minute limits clear in seconds; a daily limit does not, so don't wait for that.
+        if last_round or not waits or min(waits) > MAX_WAIT_SECONDS:
+            break
+        waited = min(waits) + 0.5
+        await asyncio.sleep(waited)
+    raise LLMUnavailable("no model available")
+
+
+def _for_provider(provider: str, messages: list[dict]) -> list[dict]:
+    """Gemini rejects tool calls that lack its own signature, which another model's calls never have.
+    This is the value it accepts for history that came from elsewhere."""
+    if provider != "gemini":
+        return messages
+    skip = {"google": {"thought_signature": "skip_thought_signature_validator"}}
+    return [
+        {**m, "tool_calls": [{**c, "extra_content": skip} for c in m["tool_calls"]]}
+        if "tool_calls" in m
+        else m
+        for m in messages
+    ]
 
 
 async def _stream(client, out: Completion, messages, tools, on_text) -> None:
@@ -75,8 +99,10 @@ async def _stream(client, out: Completion, messages, tools, on_text) -> None:
             out.text += delta.content
             on_text(delta.content)
         for part in delta.tool_calls or []:
+            # Gemini sends each call whole and without an index.
+            index = len(calls) if part.index is None else part.index
             call = calls.setdefault(
-                part.index, {"id": "", "type": "function", "function": {"name": "", "arguments": ""}}
+                index, {"id": "", "type": "function", "function": {"name": "", "arguments": ""}}
             )
             call["id"] = part.id or call["id"]
             call["function"]["name"] += part.function.name or ""
