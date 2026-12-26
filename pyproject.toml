@@ -32,7 +32,7 @@ dev = [
 ]
 
 [tool.vercel]
-entrypoint = "twiggy.main:app"
+entrypoint = "src.twiggy.main:app"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
