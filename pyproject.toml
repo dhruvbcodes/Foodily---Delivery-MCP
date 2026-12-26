@@ -31,6 +31,9 @@ dev = [
     "ruff>=0.17.8",
 ]
 
+[tool.vercel]
+entrypoint = "twiggy.main:app"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]

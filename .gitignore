@@ -33,3 +33,4 @@ notes/
 .local/
 *.local.md
 evals/runs/
+.env.local
